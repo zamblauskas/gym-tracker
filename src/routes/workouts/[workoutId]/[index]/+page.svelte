@@ -24,6 +24,7 @@
   import type { PageChromeModel } from '$lib/models/page-chrome.svelte';
   import type { TimerModel } from '$lib/models/timer.svelte';
   import { WorkoutDetailModel } from '$lib/models/workout-detail.svelte';
+  import { getCardioModel, isCardioExerciseTypeId } from '$lib/models/cardio.svelte';
   import * as Workout from '$lib/types/views/workout';
   import { calculateTotalVolume, formatVolume, formatVolumeDifference } from '$lib/utils/volume';
   import { setRecommendation } from '$lib/utils/workout-recommendation';
@@ -38,6 +39,7 @@
     () => workoutId,
     () => index
   );
+  const cardioModel = getCardioModel();
 
   let chooseExerciseDialogOpen = $state(false);
   let addSetDialogOpen = $state(false);
@@ -62,6 +64,14 @@
 
   let notes = $state('');
   let lastExerciseId = $state<string | undefined>(undefined);
+  let cardioActualDuration = $state<number | null>(null);
+  let cardioDistanceKm = $state<number | null>(null);
+  let cardioCalories = $state<number | null>(null);
+  let cardioValidationErrors = $state<string[]>([]);
+
+  let isCardioWorkout = $derived(
+    model.workout ? isCardioExerciseTypeId(model.workout.exercise.exerciseType.id) : false
+  );
 
   let currentVolume = $derived(calculateTotalVolume(model.workout?.exercise.sets ?? []));
   let lastVolume = $derived(calculateTotalVolume(model.history[0]?.sets ?? []));
@@ -71,6 +81,11 @@
     if (exerciseId && exerciseId !== lastExerciseId) {
       lastExerciseId = exerciseId;
       notes = model.workout.exercise.notes ?? '';
+      const cardioLog = cardioModel.getWorkoutLog(exerciseId);
+      cardioActualDuration = cardioLog?.actualDurationMin ?? null;
+      cardioDistanceKm = cardioLog?.distanceKm ?? null;
+      cardioCalories = cardioLog?.calories ?? null;
+      cardioValidationErrors = [];
     }
   });
 
@@ -148,6 +163,36 @@
     // Optimistic update
     void model.updateNotes(notes);
   }
+
+  function saveCardioLog() {
+    if (!model.workout?.exercise.id) return;
+
+    const errors: string[] = [];
+
+    if (cardioActualDuration === null) {
+      errors.push('Actual duration is required.');
+    } else if (cardioActualDuration <= 0) {
+      errors.push('Actual duration must be greater than 0.');
+    }
+
+    if (cardioDistanceKm !== null && cardioDistanceKm < 0) {
+      errors.push('Distance cannot be negative.');
+    }
+
+    if (cardioCalories !== null && cardioCalories < 0) {
+      errors.push('Calories cannot be negative.');
+    }
+
+    cardioValidationErrors = errors;
+
+    if (errors.length > 0 || cardioActualDuration === null) return;
+
+    cardioModel.saveWorkoutLog(model.workout.exercise.id, {
+      actualDurationMin: cardioActualDuration,
+      distanceKm: cardioDistanceKm,
+      calories: cardioCalories
+    });
+  }
 </script>
 
 {#if model.errorMessage}
@@ -171,7 +216,11 @@
       <div class="flex flex-col gap-1">
         <span class="text-sm text-muted-foreground">Exercise Type</span>
         {#if model.workout.exercise}
-          <ExerciseTypeCard exerciseType={model.workout.exercise.exerciseType} />
+          <ExerciseTypeCard
+            exerciseType={isCardioWorkout
+              ? { ...model.workout.exercise.exerciseType, category: 'cardio' as const }
+              : model.workout.exercise.exerciseType}
+          />
         {/if}
       </div>
     </div>
@@ -215,85 +264,121 @@
           >
         </div>
       {:else}
-        <div class="flex flex-col gap-2">
-          {#each model.workout.exercise.sets as set, i (set.id)}
-            <div class="flex items-center justify-between rounded-lg border bg-card p-3">
-              <div class="flex gap-4">
-                <span class="w-6 font-bold text-muted-foreground">#{i + 1}</span>
-                <span>{set.weight} kg</span>
-                <span>{set.reps} reps</span>
-                {#if set.repsInReserve}
-                  <span class="text-muted-foreground">{set.repsInReserve} RIR</span>
-                {/if}
-              </div>
-              <div class="flex gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  class="h-8 w-8"
-                  disabled={model.isActionInProgress}
-                  onclick={() => openEditSetDialog(set)}
-                >
-                  <Pencil class="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  class="h-8 w-8"
-                  disabled={model.isActionInProgress}
-                  onclick={() => openDeleteConfirmation(set.id)}
-                >
-                  <X class="h-4 w-4" />
-                </Button>
-              </div>
+        {#if isCardioWorkout}
+          <div class="grid gap-4">
+            <div class="flex flex-col gap-2">
+              <Label for="actual-duration">Actual Duration (min)</Label>
+              <Input id="actual-duration" type="number" min={1} bind:value={cardioActualDuration} />
             </div>
-          {/each}
-        </div>
+            <div class="flex flex-col gap-2">
+              <Label for="distance-km">Distance (km)</Label>
+              <Input id="distance-km" type="number" min={0} bind:value={cardioDistanceKm} />
+            </div>
+            <div class="flex flex-col gap-2">
+              <Label for="calories">Calories</Label>
+              <Input id="calories" type="number" min={0} bind:value={cardioCalories} />
+            </div>
 
-        {#if model.workout.exercise.sets.length > 0}
-          <div class="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-            <p>Volume: {formatVolume(currentVolume)}</p>
-            {#if model.workout.exercise.sets.length > 1 && lastVolume.actual > 0}
-              {@const recommendation = setRecommendation(
-                lastVolume.actual - currentVolume.actual,
-                model.workout.exercise.sets,
-                model.history[0]?.sets ?? []
-              )}
-              <p>Volume vs previous workout: {formatVolumeDifference(currentVolume, lastVolume)}</p>
-              {#if recommendation}
-                <p>
-                  Recommended set: {recommendation.weight} kg × {recommendation.reps} reps
-                </p>
-              {/if}
+            {#if cardioValidationErrors.length > 0}
+              <Alert.Root variant="destructive">
+                <Alert.Title>Validation</Alert.Title>
+                <Alert.Description>
+                  {#each cardioValidationErrors as message, i (message)}
+                    <div>{i + 1}. {message}</div>
+                  {/each}
+                </Alert.Description>
+              </Alert.Root>
             {/if}
-          </div>
-        {/if}
 
-        {#if activeTimer && model.workout.exercise.id}
-          <Timer
-            duration={activeTimer.duration}
-            startTime={activeTimer.startTime}
-            onDismiss={() => timer.remove(model.workout!.exercise.id)}
-            onComplete={() => timer.remove(model.workout!.exercise.id)}
+            <Button variant="outline" class="w-full" onclick={saveCardioLog}>Save cardio log</Button>
+
+            <div class="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+              <p>Actual Duration: {cardioActualDuration ?? '-'}</p>
+              <p>Distance: {cardioDistanceKm ?? '-'}{cardioDistanceKm !== null ? ' km' : ''}</p>
+              <p>Calories: {cardioCalories ?? '-'}</p>
+            </div>
+          </div>
+        {:else}
+          <div class="flex flex-col gap-2">
+            {#each model.workout.exercise.sets as set, i (set.id)}
+              <div class="flex items-center justify-between rounded-lg border bg-card p-3">
+                <div class="flex gap-4">
+                  <span class="w-6 font-bold text-muted-foreground">#{i + 1}</span>
+                  <span>{set.weight} kg</span>
+                  <span>{set.reps} reps</span>
+                  {#if set.repsInReserve}
+                    <span class="text-muted-foreground">{set.repsInReserve} RIR</span>
+                  {/if}
+                </div>
+                <div class="flex gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    class="h-8 w-8"
+                    disabled={model.isActionInProgress}
+                    onclick={() => openEditSetDialog(set)}
+                  >
+                    <Pencil class="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    class="h-8 w-8"
+                    disabled={model.isActionInProgress}
+                    onclick={() => openDeleteConfirmation(set.id)}
+                  >
+                    <X class="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            {/each}
+          </div>
+
+          {#if model.workout.exercise.sets.length > 0}
+            <div class="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+              <p>Volume: {formatVolume(currentVolume)}</p>
+              {#if model.workout.exercise.sets.length > 1 && lastVolume.actual > 0}
+                {@const recommendation = setRecommendation(
+                  lastVolume.actual - currentVolume.actual,
+                  model.workout.exercise.sets,
+                  model.history[0]?.sets ?? []
+                )}
+                <p>Volume vs previous workout: {formatVolumeDifference(currentVolume, lastVolume)}</p>
+                {#if recommendation}
+                  <p>
+                    Recommended set: {recommendation.weight} kg × {recommendation.reps} reps
+                  </p>
+                {/if}
+              {/if}
+            </div>
+          {/if}
+
+          {#if activeTimer && model.workout.exercise.id}
+            <Timer
+              duration={activeTimer.duration}
+              startTime={activeTimer.startTime}
+              onDismiss={() => timer.remove(model.workout!.exercise.id)}
+              onComplete={() => timer.remove(model.workout!.exercise.id)}
+            />
+          {/if}
+
+          <Button
+            variant="outline"
+            class=" w-full"
+            disabled={model.isActionInProgress}
+            onclick={openAddSetDialog}
+          >
+            <Plus class="mr-2 h-4 w-4 text-green-800" /> Create set
+          </Button>
+
+          <Textarea placeholder="Add notes..." bind:value={notes} onchange={saveNotes} />
+
+          <ExerciseHistory
+            history={model.history}
+            showEmptyState={!model.workout.exercise.exercise &&
+              model.workout.exercise.sets.length > 0}
           />
         {/if}
-
-        <Button
-          variant="outline"
-          class=" w-full"
-          disabled={model.isActionInProgress}
-          onclick={openAddSetDialog}
-        >
-          <Plus class="mr-2 h-4 w-4 text-green-800" /> Create set
-        </Button>
-
-        <Textarea placeholder="Add notes..." bind:value={notes} onchange={saveNotes} />
-
-        <ExerciseHistory
-          history={model.history}
-          showEmptyState={!model.workout.exercise.exercise &&
-            model.workout.exercise.sets.length > 0}
-        />
       {/if}
     </div>
   </div>

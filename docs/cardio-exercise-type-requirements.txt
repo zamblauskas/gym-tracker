@@ -1,0 +1,76 @@
+# **Requirements: Cardio Exercise Type Tracking**
+
+## **1. Context & User Intent**
+
+The app currently tracks strength training only. Users need to plan and log cardio work in the same product. The intended outcome is to support cardio as a first-class training mode while keeping workflows simple:
+
+- During setup, users define cardio exercise types with a target duration.
+- During workouts, users log what they actually completed.
+- In history, users review distance/calories over time.
+
+## **2. Functional Requirements (The "What")**
+
+| ID | Feature | Business Logic / Rules | Priority (MoSCoW) |
+| :-- | :------- | :--------------------- | :---------------- |
+| FR1 | Cardio Exercise Type Creation | User can create a cardio exercise type with a required Name and required Target Duration (minutes). Example: "Incline Treadmill", target duration 30 min. | Must |
+| FR2 | Cardio Exercise Type Editing | User can edit Name and Target Duration for existing cardio exercise types. Changes apply to future logs; historical logs remain unchanged. | Must |
+| FR3 | Cardio Exercise Type Listing | Exercise type list supports both strength and cardio types. Cardio types are visually identifiable as cardio. | Must |
+| FR4 | Cardio Logging in Workout | User can log a cardio entry inside a workout session. Required field to save: Actual Duration. Optional fields: Distance (km), Calories. | Must |
+| FR5 | Mixed Workout Support | A single workout session can include both strength and cardio entries. | Must |
+| FR6 | Cardio Validation Rules | Save is blocked if Actual Duration is empty or <= 0. If provided, Distance must be >= 0 and Calories must be >= 0. | Must |
+| FR7 | Single Entry Model (V1) | V1 supports one summary cardio log entry per cardio exercise in a workout; no laps/interval sets in scope. | Must |
+
+## **3. User Experience (UX) Specification**
+
+- **Layout & Components:**  
+  - Cardio appears alongside strength in exercise type and workout flows.  
+  - Cardio setup form includes cardio-specific fields.  
+  - Cardio log form appears in workout context with simple summary inputs (not set-by-set logging).  
+  - Cardio history cards/rows include actual cardio metrics only.
+
+- **Element Detail:**  
+  - **Exercise Type Form (Cardio):**  
+    - Label: `Name`  
+    - Label: `Target Duration (min)`  
+    - Save CTA text: `Save cardio exercise type`  
+  - **Workout Log Form (Cardio):**  
+    - Label: `Actual Duration (min)` (required)  
+    - Label: `Distance (km)` (optional)  
+    - Label: `Calories` (optional)  
+    - Save CTA text: `Save cardio log`  
+  - **Validation Messages:**  
+    - `Actual duration is required.`  
+    - `Actual duration must be greater than 0.`  
+    - `Distance cannot be negative.`  
+    - `Calories cannot be negative.`  
+  - **History/Detail Labels:**  
+    - `Actual Duration`  
+    - `Distance`  
+    - `Calories`  
+    - Missing optional values displayed as `-`.
+
+## **4. Data Requirements (High-Level)**
+
+- **Inputs (Exercise Type Setup):**
+  - Exercise Type Name (string, required)
+  - Exercise Category/Mode = Cardio (required classification)
+  - Target Duration in minutes (number, required, > 0)
+
+- **Inputs (Workout Cardio Log):**
+  - Actual Duration in minutes (number, required, > 0)
+  - Distance in km (number, optional, >= 0)
+  - Calories (number, optional, >= 0)
+
+- **Display Preferences:**
+  - Distance unit in V1: `km` only.
+  - Optional metrics may be blank; blanks are rendered as `-` in read views.
+
+## **5. Out of Scope**
+
+- Interval/lap-based cardio logging.
+- Device integrations (Apple Watch, Garmin, treadmill sync, etc.).
+- Pace zones, heart-rate zones, elevation/incline analytics.
+- Unit switching (km/mi toggle) in V1.
+- Auto-calculation of calories from duration/distance.
+- Trend analytics/aggregations beyond raw history display.
+- Backfilling or transforming existing historical strength data.

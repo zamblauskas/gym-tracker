@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+
+/* Apple Fitness look: black canvas, dark grouped cards, green accent. */
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', system-ui, sans-serif;
+  --color-canvas: #000000;
+  --color-card: #1c1c1e;
+  --color-card-2: #2c2c2e;
+  --color-line: #38383a;
+  --color-label: #ffffff;
+  --color-muted: #8e8e93;
+  --color-accent: #a6f22c;
+  --color-move: #fa114f;
+  --color-stand: #1eeaef;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-label);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

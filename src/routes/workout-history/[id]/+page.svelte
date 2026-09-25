@@ -7,6 +7,7 @@
   import { PAGE_CHROME_KEY } from '$lib/context';
   import type { PageChromeModel } from '$lib/models/page-chrome.svelte';
   import { WorkoutHistoryDetailModel } from '$lib/models/workout-history-detail.svelte';
+  import { getCardioModel, isCardioExerciseTypeId } from '$lib/models/cardio.svelte';
   import { timeAgo } from '$lib/utils/time-ago';
   import ExerciseCard from '$lib/components/ExerciseCard.svelte';
   import ExerciseTypeCard from '$lib/components/ExerciseTypeCard.svelte';
@@ -23,6 +24,7 @@
   const chrome = getContext<PageChromeModel>(PAGE_CHROME_KEY);
   const workoutId = page.params.id ?? '';
   const model = new WorkoutHistoryDetailModel(workoutId);
+  const cardioModel = getCardioModel();
 
   let breadcrumbItems = $derived([
     { label: 'Workout History', href: resolve('/workout-history') },
@@ -96,7 +98,11 @@
               <span class="flex items-center gap-1 text-xs text-muted-foreground">
                 Exercise Type
               </span>
-              <ExerciseTypeCard exerciseType={exerciseDetail.exerciseType} />
+              <ExerciseTypeCard
+                exerciseType={isCardioExerciseTypeId(exerciseDetail.exerciseType.id)
+                  ? { ...exerciseDetail.exerciseType, category: 'cardio' as const }
+                  : exerciseDetail.exerciseType}
+              />
             </div>
 
             <div class="flex flex-col gap-1 pt-2">
@@ -106,7 +112,25 @@
               {/if}
             </div>
 
-            <ExerciseHistoryDetail sets={exerciseDetail.sets} notes={exerciseDetail.notes} />
+            {#if isCardioExerciseTypeId(exerciseDetail.exerciseType.id)}
+              {@const cardioLog = cardioModel.getWorkoutLog(exerciseDetail.id)}
+              <div class="mt-4 grid gap-1 rounded-md border p-3 text-sm">
+                <div class="grid grid-cols-2 gap-2">
+                  <span class="text-muted-foreground">Actual Duration</span>
+                  <span>{cardioLog?.actualDurationMin ?? '-'}</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <span class="text-muted-foreground">Distance</span>
+                  <span>{cardioLog?.distanceKm ?? '-'}{cardioLog?.distanceKm != null ? ' km' : ''}</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <span class="text-muted-foreground">Calories</span>
+                  <span>{cardioLog?.calories ?? '-'}</span>
+                </div>
+              </div>
+            {:else}
+              <ExerciseHistoryDetail sets={exerciseDetail.sets} notes={exerciseDetail.notes} />
+            {/if}
           </div>
         {/if}
       {/each}

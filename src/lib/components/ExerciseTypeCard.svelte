@@ -12,6 +12,8 @@
     exerciseCount?: number;
     targetRepRange: Range<number> | null;
     targetRepsInReserve: number | null;
+    category?: 'strength' | 'cardio';
+    targetDurationMin?: number | null;
   }
 
   interface Props {
@@ -32,10 +34,16 @@
         <Item.Title><PersonStanding class="size-4" /> {exerciseType.name}</Item.Title>
         <Item.Description>
           <div class="flex flex-wrap gap-2">
+            {#if exerciseType.category === 'cardio'}
+              <Badge>Cardio</Badge>
+            {/if}
             {#if exerciseType.exerciseCount !== undefined}
               <Badge variant="secondary">
                 {getExerciseCountLabel(exerciseType.exerciseCount)}
               </Badge>
+            {/if}
+            {#if exerciseType.category === 'cardio' && exerciseType.targetDurationMin}
+              <Badge variant="secondary">{exerciseType.targetDurationMin} min target</Badge>
             {/if}
             {#if exerciseType.targetRepRange && (exerciseType.targetRepRange.min || exerciseType.targetRepRange.max)}
               <Badge variant="secondary">
